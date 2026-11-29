@@ -139,6 +139,13 @@ export function MiniCross({ stock, range }) {
   )
 }
 
+// 평일 09:00 전, 오늘 아직 체결이 없는 종목(넥스트레이드 프리마켓에 없는 종목 등)은 0.00% 대신 '9시 시작'
+// 08:30~08:40 장전 시간외(전일 종가)만 체결된 경우도 시가가 0이라 여기에 든다
+export const beforeOpen = (s) => {
+  const p = marketPhase()
+  return s.price > 0 && !s.open && !s.change_rate && (p.label === '프리마켓' || p.key === 'pre')
+}
+
 export function StockRow({ stock, rank, right, onClick }) {
   const { flash, favorites } = useMarket()
   const f = flash[stock.code]
@@ -151,7 +158,7 @@ export function StockRow({ stock, rank, right, onClick }) {
       </span>
       <span className="stock-nums">
         <b className={`price ${f ? `flash-${f}` : ''}`}>{stock.price ? fmtPrice(stock.price) : '—'}</b>
-        {right ?? <Rate value={stock.change_rate} />}
+        {right ?? (beforeOpen(stock) ? <span className="rate muted pre-open">9시 시작</span> : <Rate value={stock.change_rate} />)}
       </span>
       <MiniCross stock={stock} />
     </button>

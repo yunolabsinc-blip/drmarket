@@ -1,10 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMarket } from '../lib/store'
+import { getMarketNews } from '../lib/api'
+import { go } from '../lib/router'
+import { fmtRate, tone } from '../lib/format'
 import ThemeGrid, { SortToggle, ThemeHeadline, loadThemeView, saveThemeView } from '../components/ThemeGrid'
 import ThemeMap from '../components/ThemeMap'
 import { useThemeNews } from '../lib/themeNews'
 import { fmtWonShort } from '../lib/format'
-import { Disclaimer, Empty, RatePill, StatusLine, StockRow, SubBar } from '../components/ui'
+import { Disclaimer, Empty, RatePill, StatusLine, StockRow, SubBar, beforeOpen } from '../components/ui'
 
 export default function Themes() {
   const [sort, setSort] = useState(loadThemeView)
@@ -29,6 +32,7 @@ export function ThemeDetail({ id }) {
   const { themes } = useMarket()
   const themeNews = useThemeNews()
   const theme = themes.find((t) => t.id === id)
+  const [all, setAll] = useState(false)
   if (!theme) {
     return (
       <>
@@ -51,10 +55,76 @@ export function ThemeDetail({ id }) {
           </div>
         </div>
         <div className="card list">
-          {theme.stocks.map((s, i) => <StockRow key={s.code} stock={s} rank={i + 1} />)}
+          {theme.stocks.slice(0, all ? undefined : TOP).map((s, i) => <StockRow key={s.code} stock={s} rank={i + 1} />)}
         </div>
+        {theme.stocks.length > TOP && (
+          <button className="btn wide theme-more" onClick={() => setAll(!all)}>
+            {all ? '상위 10개만 보기' : `전체 ${theme.stocks.length}개 보기`}
+          </button>
+        )}
+        <ThemeCandidates theme={theme} />
         <Disclaimer />
       </main>
     </>
+  )
+}
+
+const TOP = 10
+
+// 후보 종목: 테마 평균·거래대금에는 넣지 않고 따로 보여 준다
+// 1) themes.json 의 candidates — 이름 등으로 관련이 있어 보이나 사업 근거를 아직 확인하지 못한 종목
+// 2) 오늘 특징주 기사 제목에 테마 검색어와 함께 나온, 테마에 없는 종목 (기사 제목이 근거)
+function ThemeCandidates({ theme }) {
+  const { findStocks, stockMap, prices, watch } = useMarket()
+  const [news, setNews] = useState(() => getMarketNews.peek('feature')?.news || [])
+  useEffect(() => {
+    let alive = true
+    getMarketNews('feature').then((d) => alive && setNews(d.news || [])).catch(() => {})
+    return () => { alive = false }
+  }, [])
+
+  const members = useMemo(() => new Set(theme.stocks.map((s) => s.code)), [theme.stocks])
+  const fromNews = useMemo(() => {
+    const out = new Map()   // code → 기사 제목
+    for (const n of news) {
+      const title = n.title || ''
+      if (!(theme.kw || []).some((w) => title.includes(w))) continue
+      for (const s of findStocks(title)) if (!members.has(s.code) && !out.has(s.code)) out.set(s.code, title)
+    }
+    return out
+  }, [news, theme.kw, members, findStocks])
+  const listed = (theme.candidates || []).filter((c) => !members.has(c) && !fromNews.has(c))
+  const codes = [...fromNews.keys(), ...listed]
+  const key = codes.join(',')
+  useEffect(() => {
+    const offs = key.split(',').filter(Boolean).map((c) => watch(c))
+    return () => offs.forEach((off) => off())
+  }, [key, watch])
+  if (!codes.length) return null
+
+  const chip = (code, reason) => {
+    const p = prices[code]
+    return (
+      <button key={code} className="chip stock-chip" data-stock={code} title={reason} onClick={() => go(`/stock/${code}`)}>
+        {stockMap[code]?.name || p?.name || code}{p && !beforeOpen(p) && <em className={tone(p.change_rate)}>{fmtRate(p.change_rate)}</em>}
+      </button>
+    )
+  }
+  return (
+    <section className="theme-cands card">
+      <h2>후보 종목 <small>테마 평균에는 넣지 않았습니다</small></h2>
+      {fromNews.size > 0 && (
+        <>
+          <p className="muted">오늘 특징주 기사에 테마와 함께 나온 종목</p>
+          <div className="related">{[...fromNews].map(([c, t]) => chip(c, t))}</div>
+        </>
+      )}
+      {listed.length > 0 && (
+        <>
+          <p className="muted">관련 가능성이 있지만 사업 근거를 확인 중인 종목</p>
+          <div className="related">{listed.map((c) => chip(c, '근거 확인 중'))}</div>
+        </>
+      )}
+    </section>
   )
 }
