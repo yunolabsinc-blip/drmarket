@@ -32,7 +32,8 @@ export function ThemeDetail({ id }) {
   const { themes } = useMarket()
   const themeNews = useThemeNews()
   const theme = themes.find((t) => t.id === id)
-  const [all, setAll] = useState(false)
+  const [order, setOrder] = useState(() => { try { return localStorage.getItem(ORDER_KEY) === 'value' ? 'value' : 'rate' } catch { return 'rate' } })
+  const pickOrder = (k) => { setOrder(k); try { localStorage.setItem(ORDER_KEY, k) } catch { /* 저장 못 해도 화면은 바뀜 */ } }
   if (!theme) {
     return (
       <>
@@ -54,14 +55,17 @@ export function ThemeDetail({ id }) {
             <span className="hero-meta">거래대금 {fmtWonShort(theme.value)} · 상승 {theme.up} · 하락 {theme.down}</span>
           </div>
         </div>
-        <div className="card list">
-          {theme.stocks.slice(0, all ? undefined : TOP).map((s, i) => <StockRow key={s.code} stock={s} rank={i + 1} />)}
+        <div className="theme-list-bar">
+          <span className="muted">소속 종목 {theme.stocks.length}개</span>
+          <div className="theme-sort" role="tablist" aria-label="정렬">
+            {SORTS.map(([k, label]) => (
+              <button key={k} role="tab" aria-selected={order === k} className={order === k ? 'on' : ''} onClick={() => pickOrder(k)}>{label}</button>
+            ))}
+          </div>
         </div>
-        {theme.stocks.length > TOP && (
-          <button className="btn wide theme-more" onClick={() => setAll(!all)}>
-            {all ? '상위 10개만 보기' : `전체 ${theme.stocks.length}개 보기`}
-          </button>
-        )}
+        <div className="card list">
+          {sortStocks(theme.stocks, order).map((s, i) => <StockRow key={s.code} stock={s} rank={i + 1} />)}
+        </div>
         <ThemeCandidates theme={theme} />
         <Disclaimer />
       </main>
@@ -69,7 +73,11 @@ export function ThemeDetail({ id }) {
   )
 }
 
-const TOP = 10
+// 테마 상세는 소속 종목을 모두 보여 준다. 정렬만 고름 (기기에 기억)
+const ORDER_KEY = 'drm.themeOrder'
+const SORTS = [['rate', '등락률순'], ['value', '거래대금순']]
+const sortStocks = (stocks, order) =>
+  order === 'value' ? [...stocks].sort((a, b) => (b.trading_value || 0) - (a.trading_value || 0)) : stocks   // 기본은 이미 등락률순
 
 // 후보 종목: 테마 평균·거래대금에는 넣지 않고 따로 보여 준다
 // 1) themes.json 의 candidates — 이름 등으로 관련이 있어 보이나 사업 근거를 아직 확인하지 못한 종목
