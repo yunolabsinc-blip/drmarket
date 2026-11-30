@@ -474,6 +474,34 @@ button.cal-row:hover { background: #fafbfc; }
 .daily-row > :first-child { text-align: left; color: var(--text-2); }
 .daily-row b { font-weight: 700; }
 .daily-head { font-size: 12px; color: var(--text-3); border-bottom: 1px solid var(--line); padding-top: 6px; }
+/* 투자자별 매매동향 */
+.investors { padding: 4px 0 2px; }
+.inv-bar { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 12px 10px; }
+.inv-tabs { display: flex; background: var(--bg); border-radius: 10px; padding: 3px; }
+.inv-tabs button { padding: 6px 12px; border-radius: 8px; font-size: 13.5px; font-weight: 600; color: var(--text-3); }
+.inv-tabs.sm button { padding: 6px 9px; font-size: 12.5px; }
+.inv-tabs button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.inv-sum { margin: 0 12px 8px; padding: 8px 10px; background: var(--bg); border-radius: 10px; display: grid; gap: 6px; }
+.inv-sum-row { display: grid; grid-template-columns: 4.6em repeat(3, minmax(0, 1fr)); align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.inv-sum-row small { font-size: 11.5px; color: var(--text-3); line-height: 1.25; }
+.inv-sum-row span { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
+.inv-sum-row em { font-style: normal; font-size: 11.5px; color: var(--text-3); }
+.inv-sum-row b { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.inv-row { display: grid; grid-template-columns: 3.1em minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; width: 100%; padding: 9px 12px; font-size: 13.5px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inv-row > :first-child { text-align: left; color: var(--text-2); }
+.inv-row b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.inv-head { font-size: 12px; color: var(--text-3); border-bottom: 1px solid var(--line); padding-top: 4px; padding-bottom: 7px; }
+.inv-close { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; min-width: 0; }
+.inv-close small { font-size: 11px; }
+.inv-item { border-bottom: 1px solid var(--line); }
+.inv-item:last-of-type { border-bottom: 0; }
+.inv-item.open { background: var(--bg); }
+.inv-detail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; padding: 2px 12px 10px; font-variant-numeric: tabular-nums; }
+.inv-detail span { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
+.inv-detail em { font-style: normal; font-size: 11px; color: var(--text-3); }
+.inv-detail b { font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.inv-empty { padding: 28px 12px; text-align: center; }
+.inv-note { font-size: 11.5px; padding: 8px 12px 6px; line-height: 1.4; }
 .daily-head > :first-child { color: var(--text-3); }
 .daily-more { display: block; width: 100%; padding: 12px 0; text-align: center; }
 .daily-empty { padding: 24px; text-align: center; }

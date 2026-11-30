@@ -1366,6 +1366,123 @@ async def fetch_investor_flow(market: str = "kospi") -> dict | None:
     return result
 
 
+# 종목별 투자자 매매동향(일별) — 시장 구분: UN 통합 · J KRX · NX 넥스트레이드
+# 당일 줄은 장중 잠정치, 확정은 장 마감 뒤. 대금 단위는 시장별 API와 같은 백만원으로 보고 원으로 바꾼다(운영 확인 필요)
+INVESTOR_PBMN_UNIT = 1_000_000
+_INV_GROUPS = {   # 이름: (수량 필드, 대금 필드)
+    "individual": ("prsn_ntby_qty", "prsn_ntby_tr_pbmn"),
+    "foreign": ("frgn_ntby_qty", "frgn_ntby_tr_pbmn"),
+    "institution": ("orgn_ntby_qty", "orgn_ntby_tr_pbmn"),
+    "pension": ("fund_ntby_qty", "fund_ntby_tr_pbmn"),
+    "trust": ("ivtr_ntby_qty", "ivtr_ntby_tr_pbmn"),
+    "finance": ("scrt_ntby_qty", "scrt_ntby_tr_pbmn"),
+    "private_fund": ("pe_fund_ntby_vol", "pe_fund_ntby_tr_pbmn"),
+    "insurance": ("insu_ntby_qty", "insu_ntby_tr_pbmn"),
+    "bank": ("bank_ntby_qty", "bank_ntby_tr_pbmn"),
+    "etc_corp": ("etc_corp_ntby_vol", "etc_corp_ntby_tr_pbmn"),
+}
+
+
+async def _investors_detail(code: str, market: str) -> list[dict] | None:
+    """세부 투자자(연기금·투신·사모…)까지 있는 일별 동향. 증권사가 00:00~15:40에는 막아 둔다(OPSQ2001)"""
+    today = (datetime.utcnow() + timedelta(hours=9)).strftime("%Y%m%d")
+    data = await _get(
+        "/uapi/domestic-stock/v1/quotations/investor-trade-by-stock-daily",
+        {"FID_COND_MRKT_DIV_CODE": market, "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": today,
+         "FID_ORG_ADJ_PRC": "", "FID_ETC_CLS_CODE": ""},
+        "FHPTJ04160001",
+    )
+    if data is None:
+        return None
+    days = []
+    for r in data.get("output2") or []:
+        date = (r.get("stck_bsop_date") or "").strip()
+        if not date:
+            continue
+        day = {
+            "date": date,
+            "close": _num(r.get("stck_clpr"), int),
+            "rate": _num(r.get("prdy_ctrt")),
+            "volume": _num(r.get("acml_vol"), int),
+        }
+        for name, (qf, pf) in _INV_GROUPS.items():
+            day[name] = {"qty": _num(r.get(qf), int), "amt": _num(r.get(pf), int) * INVESTOR_PBMN_UNIT}
+        days.append(day)
+    return days
+
+
+async def _investors_basic(code: str, market: str) -> list[dict] | None:
+    """개인·외국인·기관만 있는 일별 동향(시간 제한 없음). KRX 기준만 믿을 수 있다
+    (넥스트레이드는 빈 값이나 몇 달 전 자료가 와서 쓰지 않음) → 통합도 15:40 전에는 KRX 기준"""
+    if market == "NX":
+        return []
+    market = "J"
+    data = await _get(
+        "/uapi/domestic-stock/v1/quotations/inquire-investor",
+        {"FID_COND_MRKT_DIV_CODE": market, "FID_INPUT_ISCD": code},
+        "FHKST01010900",
+    )
+    if data is None:
+        return None
+    days = []
+    for r in data.get("output") or []:
+        date = (r.get("stck_bsop_date") or "").strip()
+        if not date:
+            continue
+        close = _num(r.get("stck_clpr"), int)
+        diff = _num(r.get("prdy_vrss"), int)
+        if str(r.get("prdy_vrss_sign", "")) in ("4", "5") and diff > 0:
+            diff = -diff
+        prev = close - diff
+        day = {"date": date, "close": close, "rate": round(diff / prev * 100, 2) if prev > 0 else 0, "volume": None}
+        for name, qf, pf in (("individual", "prsn_ntby_qty", "prsn_ntby_tr_pbmn"),
+                             ("foreign", "frgn_ntby_qty", "frgn_ntby_tr_pbmn"),
+                             ("institution", "orgn_ntby_qty", "orgn_ntby_tr_pbmn")):
+            day[name] = {"qty": _num(r.get(qf), int), "amt": _num(r.get(pf), int) * INVESTOR_PBMN_UNIT}
+        # 장중에는 오늘 줄이 0으로 비어 있다 → 빼기
+        if not any(day[g]["qty"] for g in ("individual", "foreign", "institution")):
+            continue
+        days.append(day)
+    return days
+
+
+async def fetch_stock_investors(code: str, market: str = "UN") -> dict | None:
+    """종목 투자자별 순매수(일별, 최근 약 30거래일). market: UN·J·NX
+    15:40 뒤에는 세부 투자자까지 받아 공유 저장소에 하루 넘게 둔다.
+    그 전(증권사 시간 제한)에는 저장해 둔 세부 자료, 없으면 개인·외국인·기관만 보여 준다"""
+    market = market.upper() if market.upper() in ("UN", "J", "NX") else "UN"
+    key = f"inv:{code}:{market}"
+    cached = _cache_get(key, 60)
+    if cached:
+        return cached
+    # 넥스트레이드 미거래 표시(_no_nxt)는 분봉 추정이라 대형주도 잘못 걸릴 수 있어 여기서는 쓰지 않는다
+    store = f"drmarket:inv:{code}:{market}"
+    detail = True
+    days = await _investors_detail(code, market)
+    if days:
+        await _redis("SET", store, json.dumps(days), "EX", str(4 * 86400))
+    else:
+        raw = await _redis("GET", store)
+        try:
+            days = json.loads(raw) if raw else None
+        except Exception:
+            days = None
+        basic = await _investors_basic(code, market)
+        # 저장분이 없거나, 기본 자료에 더 최근 거래일이 있으면 기본 자료로 (세부는 15:40 뒤에)
+        if not days or (basic and basic[0]["date"] > days[0]["date"]):
+            detail = False
+            days = basic
+    if days is None:
+        return None
+    result = {"code": code, "market": market, "available": bool(days), "detail": detail, "days": days}
+    if not detail:
+        kst = datetime.utcnow() + timedelta(hours=9)
+        before = kst.hour * 60 + kst.minute < 15 * 60 + 40
+        result["basis"] = ("after_close" if before else "none") if market == "NX" else "krx"   # 화면 안내용
+    _cache_set(key, result)
+    return result
+
+
 # 업종지수 중 산업 분류만 (종합·규모별·제조 등 집계 지수 제외)
 _SECTOR_CODES = {f"{n:04d}" for n in range(5, 31)} - {"0027"}
 

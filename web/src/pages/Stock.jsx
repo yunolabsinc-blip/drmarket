@@ -5,6 +5,7 @@ import { fmtChange, fmtIndex, fmtPrice, fmtWorld, fmtWorldChange, fmtRate, fmtVo
 import { go } from '../lib/router'
 import Chart from '../components/Chart'
 import OrderBook, { useOrderbook } from '../components/OrderBook'
+import Investors from '../components/Investors'
 import { Disclaimer, Empty, ExternalIcon, Rate, StarIcon, SubBar } from '../components/ui'
 import { NewsItems } from '../components/NewsList'
 import { EventRows } from '../components/Calendar'
@@ -370,6 +371,7 @@ export default function Stock({ code }) {
           <button className={view === 'chart' ? 'on' : ''} onClick={() => setView('chart')}>차트</button>
           <button className={view === 'book' ? 'on' : ''} onClick={() => { if (view !== 'book') track('orderbook'); setView('book') }}>호가</button>
           <button className={view === 'daily' ? 'on' : ''} onClick={() => setView('daily')}>시세</button>
+          <button className={view === 'inv' ? 'on' : ''} onClick={() => { if (view !== 'inv') track('investors'); setView('inv') }}>투자자</button>
         </div>
         {view === 'chart' ? (
           <div className="card chart-card">
@@ -379,6 +381,8 @@ export default function Stock({ code }) {
                 dayLabel={past?.session} />}
             <PeriodTabs periods={MAIN_PERIODS} value={period} onChange={setPeriod} />
           </div>
+        ) : view === 'inv' ? (
+          <div className="card daily"><Investors code={code} /></div>
         ) : view === 'daily' ? (
           <div className="card daily">
             <DailyPrices candles={daily && withTodayValue(withLivePrice(daily, price, 'D', detail), live?.trading_value || d?.trading_value)} prevClose={d?.prev_close} />

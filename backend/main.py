@@ -324,6 +324,15 @@ async def get_orderbook(code: str):
     return {**d, "next_ms": kis.poll_hint()}   # 클라이언트 갱신 간격 권장값
 
 
+@app.get("/api/stock/{code}/investors", summary="투자자별 매매동향")
+async def get_stock_investors(code: str, market: str = Query("UN", description="UN 통합 · J KRX · NX 넥스트레이드")):
+    """일별 개인·외국인·기관(세부 포함) 순매수 수량·대금"""
+    d = await kis.fetch_stock_investors(code, market)
+    if d is None:
+        raise HTTPException(503, "투자자 동향 조회 실패")
+    return d
+
+
 def _cdn(body: dict, fresh: int, stale: int) -> JSONResponse:
     """Vercel CDN에 잠깐 저장 — 같은 차트를 다시 여는 사람은 서버·증권사 조회 없이 바로 받는다.
     오래된 것은 먼저 주고 뒤에서 새로 받음(stale-while-revalidate). 브라우저는 매번 다시 확인."""
