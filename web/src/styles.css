@@ -707,3 +707,9 @@ html[data-swipe="prev"] main.page { animation: swipe-prev .26s ease-out; }
 .theme-cands h2 small { font-size: 11.5px; color: var(--text-3); font-weight: 500; }
 .theme-cands p { font-size: 12px; margin: 6px 0 6px; }
 .pre-open { font-size: 12px; }
+.unthemed { padding-bottom: 8px; }
+.unthemed-row { width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 8px 0; border-top: 1px solid var(--line, #eef0f3); text-align: left; }
+.unthemed-row:first-of-type { border-top: 0; }
+.unthemed-row b { font-size: 14px; }
+.unthemed-row em { font-style: normal; font-size: 13px; font-weight: 600; }
+.unthemed-row small { flex-basis: 100%; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -6,6 +6,8 @@ import { fmtRate, tone } from '../lib/format'
 import ThemeGrid, { SortToggle, ThemeHeadline, loadThemeView, saveThemeView } from '../components/ThemeGrid'
 import ThemeMap from '../components/ThemeMap'
 import { useThemeNews } from '../lib/themeNews'
+import THEMES from '../data/themes.json'
+import { useRanking } from './Rank'
 import { fmtWonShort } from '../lib/format'
 import { Disclaimer, Empty, RatePill, StatusLine, StockRow, SubBar, beforeOpen } from '../components/ui'
 
@@ -23,6 +25,7 @@ export default function Themes() {
       <StatusLine />
       <SortToggle value={sort} onChange={changeSort} />
       {sort === 'map' ? <ThemeMap /> : <ThemeGrid sort={sort} />}
+      <Unthemed />
       <Disclaimer />
     </main>
   )
@@ -133,6 +136,36 @@ function ThemeCandidates({ theme }) {
           <div className="related">{listed.map((c) => chip(c, '근거 확인 중'))}</div>
         </>
       )}
+    </section>
+  )
+}
+
+// 오늘 상한가(+29.5% 이상)인데 어느 테마에도 없는 종목 → 테마 보강 후보
+// 특징주 기사 제목에 이름이 나오면 그 제목과, 제목의 단어로 짐작되는 테마를 함께 보여 준다 (편입은 사람이 근거를 확인한 뒤)
+const THEMED = new Set(THEMES.flatMap((t) => t.stocks))
+function Unthemed() {
+  const { rows } = useRanking('up')
+  const [news, setNews] = useState(() => getMarketNews.peek('feature')?.news || [])
+  useEffect(() => {
+    let alive = true
+    getMarketNews('feature').then((d) => alive && setNews(d.news || [])).catch(() => {})
+    return () => { alive = false }
+  }, [])
+  const list = rows.filter((r) => r.change_rate >= 29.5 && !THEMED.has(r.code)).map((r) => {
+    const title = news.find((n) => (n.title || '').includes(r.name))?.title
+    const guess = title ? THEMES.filter((t) => (t.kw || []).some((w) => title.includes(w))).map((t) => t.name) : []
+    return { ...r, title, guess }
+  })
+  if (!list.length) return null
+  return (
+    <section className="theme-cands card unthemed">
+      <h2>테마에 없는 오늘 상한가 <small>근거를 확인한 뒤 테마에 넣습니다</small></h2>
+      {list.map((s) => (
+        <button key={s.code} className="unthemed-row" onClick={() => go(`/stock/${s.code}`)}>
+          <b>{s.name}</b><em className={tone(s.change_rate)}>{fmtRate(s.change_rate)}</em>
+          {s.title && <small className="muted">{s.guess.length ? `${s.guess.join('·')}? · ` : ''}{s.title}</small>}
+        </button>
+      ))}
     </section>
   )
 }
