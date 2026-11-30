@@ -486,13 +486,17 @@ button.cal-row:hover { background: #fafbfc; }
 .inv-sum-row small { font-size: 11.5px; color: var(--text-3); line-height: 1.25; }
 .inv-sum-row span { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
 .inv-sum-row em { font-style: normal; font-size: 11.5px; color: var(--text-3); }
-.inv-sum-row b { font-size: 14px; font-weight: 700; white-space: nowrap; }
-.inv-row { display: grid; grid-template-columns: 3.1em minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; width: 100%; padding: 9px 12px; font-size: 13.5px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.inv-row > :first-child { text-align: left; color: var(--text-2); }
-.inv-row b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
-.inv-head { font-size: 12px; color: var(--text-3); border-bottom: 1px solid var(--line); padding-top: 4px; padding-bottom: 7px; }
+.inv-sum-row b { font-size: clamp(12px, 3.9vw, 14px); font-weight: 700; white-space: nowrap; }
+/* 폰 폭 360~412px에서 가장 긴 값(종가 7자리, +9,999억, +9999만 주)도 잘리지 않게:
+   일자·종가 칸은 고정 폭(em)으로 줄이고, 글자 크기는 화면 폭에 맞춰 11~13.5px (320px 폰까지) */
+.inv-row { display: grid; grid-template-columns: 2.5em 4.7em repeat(3, minmax(0, 1fr)); gap: 5px; align-items: center; width: 100%; padding: 9px 10px; font-size: clamp(11px, 3.5vw, 13.5px); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -0.2px; }
+.inv-row > :first-child { text-align: left; color: var(--text-2); font-size: 0.92em; }
+.inv-row b { font-weight: 700; }
+.inv-head > span { font-size: 12px; }
+.inv-head { color: var(--text-3); border-bottom: 1px solid var(--line); padding-top: 4px; padding-bottom: 7px; }
 .inv-close { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; min-width: 0; }
-.inv-close small { font-size: 11px; }
+.inv-close b { font-size: 0.92em; }
+.inv-close small { font-size: 10.5px; }
 .inv-item { border-bottom: 1px solid var(--line); }
 .inv-item:last-of-type { border-bottom: 0; }
 .inv-item.open { background: var(--bg); }

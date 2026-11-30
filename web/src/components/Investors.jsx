@@ -19,7 +19,8 @@ export function fmtQty(n) {
   if (!n) return '0'
   const a = Math.abs(n)
   if (a < 10000) return sign(n) + a.toLocaleString('ko-KR')
-  if (a < 1e8) return sign(n) + (a / 1e4).toFixed(a < 1e5 ? 1 : 0).replace(/\.0$/, '') + '만'
+  if (a < 1e5) return sign(n) + (a / 1e4).toFixed(1).replace(/\.0$/, '') + '만'
+  if (a < 99995000) return sign(n) + Math.round(a / 1e4).toLocaleString('ko-KR') + '만'   // 9,999만까지 (반올림해 10,000만이 되면 1억으로)
   return sign(n) + (a / 1e8).toFixed(1).replace(/\.0$/, '') + '억'
 }
 // 금액(원): 억 원 단위 (1억 미만은 백만 원)
@@ -28,7 +29,7 @@ export function fmtAmt(n) {
   const a = Math.abs(n)
   if (a < 1e8) return sign(n) + Math.round(a / 1e6) + '백만'
   if (a < 1e10) return sign(n) + (a / 1e8).toFixed(1).replace(/\.0$/, '') + '억'
-  if (a < 1e12) return sign(n) + Math.round(a / 1e8).toLocaleString('ko-KR') + '억'
+  if (a < 99995e7) return sign(n) + Math.round(a / 1e8).toLocaleString('ko-KR') + '억'
   return sign(n) + (a / 1e12).toFixed(2).replace(/\.?0+$/, '') + '조'
 }
 
