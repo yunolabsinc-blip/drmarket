@@ -29,14 +29,17 @@ function flush() {
   timer = null
   const ids = [...pending]
   pending = new Set()
-  if (!ids.length) return
-  api(`/api/news/themes?ids=${ids.map(encodeURIComponent).join(',')}`, { timeout: 40000 })
-    .then((d) => {
-      const now = Date.now()
-      for (const id of ids) cache.set(id, { item: d.news?.[id] || null, at: now })
-      notify()
-    })
-    .catch(() => {})
+  // 서버는 한 번에 60개까지만 찾으므로 40개씩 나눠 요청 (테마 55개 + 시장·업종 기사가 한꺼번에 와도 빠지지 않게)
+  for (let i = 0; i < ids.length; i += 40) {
+    const part = ids.slice(i, i + 40)
+    api(`/api/news/themes?ids=${part.map(encodeURIComponent).join(',')}`, { timeout: 40000 })
+      .then((d) => {
+        const now = Date.now()
+        for (const id of part) cache.set(id, { item: d.news?.[id] || null, at: now })
+        notify()
+      })
+      .catch(() => {})
+  }
 }
 
 function request(ids) {
