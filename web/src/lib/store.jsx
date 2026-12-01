@@ -26,7 +26,7 @@ const save = (key, value) => {
 
 // 마지막으로 받은 시세·지수·종목 목록: 다음에 앱을 열 때 서버 응답을 기다리지 않고 먼저 보여 준다
 // 시세 갱신 간격(ms): 서버가 시세 응답에 권장값을 실어 보낸다
-let poll = { all: 2000, fast: 1000 }
+let poll = { all: 4000, fast: 1000 }
 
 const SNAP_KEY = 'drm.snapshot'
 const snapshot = load(SNAP_KEY, null)
@@ -227,7 +227,7 @@ export function MarketProvider({ children }) {
     () =>
       THEMES.map((t) => {
         const stocks = t.stocks
-          .map((code) => ({ code, name: stockMap[code]?.name || prices[code]?.name || code, ...prices[code] }))
+          .map((code) => ({ code, ...prices[code], name: stockMap[code]?.name || prices[code]?.name || code }))   // 시세에 빈 이름이 와도 종목 목록 이름이 이기도록 이름을 마지막에
           .sort((a, b) => (b.change_rate ?? -999) - (a.change_rate ?? -999))
         const live = stocks.filter((s) => s.price)
         const avg = live.length ? live.reduce((sum, s) => sum + s.change_rate, 0) / live.length : null

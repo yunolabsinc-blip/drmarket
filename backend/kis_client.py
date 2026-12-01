@@ -135,10 +135,11 @@ def poll_hint() -> int:
 
 
 def price_poll_hint() -> dict:
-    """시세 갱신 간격(ms) 권장값: 평소 전체 2초·보는 종목 1초, 한도에 자주 걸리는 동안만 조금 늦춘다"""
+    """시세 갱신 간격(ms) 권장값: 평소 전체 4초·보는 종목 1초, 한도에 자주 걸리는 동안만 조금 늦춘다"""
+    # 전체(테마 종목 약 450개 = 증권사 호출 15번)는 4초, 지금 보는 종목은 1초
     if _rate_limited():
-        return {"all": 3000, "fast": 2000}
-    return {"all": 2000, "fast": 1000}
+        return {"all": 6000, "fast": 2000}
+    return {"all": 4000, "fast": 1000}
 
 
 def _cache_get(key: str, ttl: float):
@@ -455,7 +456,6 @@ async def fetch_stock_price(code: str) -> dict:
         t_value    = int(o.get("acml_tr_pbmn", 0))
         result = {
             "code": code,
-            "name": o.get("hts_kor_isnm", ""),
             "source": "live",
             "price": price,
             "prev_close": prev_close,
@@ -467,6 +467,8 @@ async def fetch_stock_price(code: str) -> dict:
             "high": int(o.get("stck_hgpr", 0) or 0),
             "low": int(o.get("stck_lwpr", 0) or 0),
         }
+        if o.get("hts_kor_isnm"):   # 종목별 시세 응답에는 이름이 비어 오는 때가 많음 → 빈 이름은 보내지 않음 (화면은 종목 목록의 이름을 씀)
+            result["name"] = o["hts_kor_isnm"]
         _cache_set(f"price:{code}", result)
         return result
 
@@ -519,10 +521,24 @@ async def fetch_batch_prices(codes: list[str]) -> list[dict]:
         # 30종목씩 나눈 묶음을 동시에 조회
         await asyncio.gather(*[one(todo[k:k + 30]) for k in range(0, len(todo), 30)])
 
+    # 묶음 조회가 한도에 걸려 빠진 종목: 종목별로 다시 부르면(묶음 하나에 30번) 한도에 더 걸려 전체가 느려지므로
+    # 2분 안에 받은 마지막 시세를 그대로 쓰고, 한 번도 받은 적 없는 종목만 최대 5개 종목별로 조회
     missing = [c for c in codes if c not in results]
-    singles = await asyncio.gather(*[fetch_stock_price(c) for c in missing])
-    for item in singles:
+    retry = []
+    for c in missing:
+        last = _resp_cache.get(f"price_last:{c}")
+        if last and time.monotonic() - last[0] < 120:
+            results[c] = {**last[1], "stale": True}
+        elif len(retry) < 5:
+            retry.append(c)
+        else:
+            results[c] = {"code": c, "source": "error", "price": 0}
+    for item in await asyncio.gather(*[fetch_stock_price(c) for c in retry]):
         results[item["code"]] = item
+    for c in codes:
+        item = results[c]
+        if item.get("source") == "live" and not item.get("stale"):
+            _resp_cache[f"price_last:{c}"] = (time.monotonic(), item)
     return [results[c] for c in codes]
 
 

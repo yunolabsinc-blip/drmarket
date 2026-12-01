@@ -23,7 +23,7 @@ export default function Watch({ onSearch }) {
     setSortState(next)
     try { localStorage.setItem('drm.watchSort', JSON.stringify(next)) } catch {}
   }
-  const stocks = favorites.map((code, i) => ({ i, code, name: stockMap[code]?.name || prices[code]?.name || code, ...prices[code] }))
+  const stocks = favorites.map((code, i) => ({ i, code, ...prices[code], name: stockMap[code]?.name || prices[code]?.name || code }))
   const key = { added: (s) => s.i, rate: (s) => s.change_rate, price: (s) => s.price, name: (s) => s.name }[sort.by]
   const sorted = [...stocks].sort((a, b) => {
     const x = key(a), y = key(b)
