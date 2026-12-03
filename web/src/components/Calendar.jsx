@@ -30,6 +30,40 @@ const SCOPES = [
   { id: 'stock', label: '종목' },
 ]
 const DAYS = ['일', '월', '화', '수', '목', '금', '토']
+
+// 중요 일정: 시장 전체가 움직일 수 있는 일정만 (금리·휴장·만기·주요 물가·고용 지표·대형주 실적)
+const KEY_MACRO = /CPI|소비자물가|고용보고서|PCE|GDP|금융통화위원회|금통위/
+const KEY_US = /\b(NVDA|AVGO|MU|ORCL|AAPL|MSFT|GOOGL|AMZN|META|TSLA|TSM|AMD)\b/
+const KEY_KR = new Set(['005930', '000660', '373220', '207940', '005380', '000270', '068270', '035420', '012450', '005490'])
+export const isKey = (e) => ['rate', 'holiday', 'expiry'].includes(e.type)
+  || (e.type === 'macro' && KEY_MACRO.test(e.title))
+  || (e.type === 'us_earnings' && KEY_US.test(e.detail || ''))
+  || (e.type === 'earnings' && KEY_KR.has(e.code))
+
+// 달력 칸에 넣을 짧은 이름 (칸이 좁아 3~4글자)
+function shortLabel(e) {
+  if (e.type === 'holiday') return '휴장'
+  if (e.type === 'expiry') return e.title.includes('동시') ? '동시만기' : '만기'
+  if (e.type === 'rate') return /FOMC/.test(e.title) ? 'FOMC' : '금통위'
+  if (e.type === 'macro') {
+    const m = e.title.match(/CPI|PCE|GDP/)
+    if (m) return m[0]
+    if (/고용/.test(e.title)) return '고용'
+    return '지표'
+  }
+  return e.title.replace(/ (실적 발표|실적발표).*$/, '').slice(0, 4)
+}
+
+// 같은 날 결산배당 기준일이 몰리면(10곳 이상) 칸에 '배당'으로 표시
+function dayLabel(list) {
+  const keys = list.filter(isKey)
+  if (keys.length) return { text: shortLabel(keys.find((e) => e.type === 'holiday') || keys[0]), key: true, more: keys.length - 1 }
+  if (list.filter((e) => e.type === 'dividend').length >= 10) return { text: '배당', key: false, more: 0 }
+  return null
+}
+
+// 중요 일정을 위로
+const keyFirst = (events) => [...events].sort((a, b) => isKey(b) - isKey(a))
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const fmtDay = (s) => {
   const d = new Date(s + 'T00:00:00')
@@ -48,10 +82,10 @@ export function EventRows({ events, showName = true }) {
         const clickable = showName && code && /^[0-9A-Z]{6}$/.test(code)
         const Row = clickable ? 'button' : 'div'
         return (
-          <Row key={i} className="cal-row" onClick={clickable ? () => go(`/stock/${code}`) : undefined}>
+          <Row key={i} className={`cal-row${isKey(e) ? ' key' : ''}`} onClick={clickable ? () => go(`/stock/${code}`) : undefined}>
             <span className={`ev-type ${t.cls}`}>{t.label}</span>
             <span className="cal-main">
-              <b>{e.title}</b>
+              <b>{isKey(e) && <em className="key-badge">중요</em>}{e.title}</b>
               {e.detail && <small>{e.detail}</small>}
             </span>
           </Row>
@@ -89,11 +123,14 @@ function MonthGrid({ events, today, selected, onSelect }) {
           const k = iso(d)
           const list = byDate[k] || []
           const dots = [...new Set(list.map((e) => EVENT_TYPES[e.type]?.dot || '#999'))].slice(0, 3)
-          const cls = ['day', k === today ? 'today' : '', k === selected ? 'sel' : '', d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : '', list.some((e) => e.type === 'holiday') ? 'closed' : ''].join(' ')
+          const label = dayLabel(list)
+          const cls = ['day', k === today ? 'today' : '', k === selected ? 'sel' : '', d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : '', list.some((e) => e.type === 'holiday') ? 'closed' : '', label?.key ? 'has-key' : ''].join(' ')
           return (
-            <button key={k} className={cls} onClick={() => onSelect(k === selected ? null : k)} aria-label={`${k} 일정 ${list.length}건`}>
+            <button key={k} className={cls} onClick={() => onSelect(k === selected ? null : k)} aria-label={`${k} 일정 ${list.length}건${label?.key ? ', 중요 일정 있음' : ''}`}>
               <span>{d.getDate()}</span>
-              <i className="dots">{dots.map((c) => <b key={c} style={{ background: c }} />)}</i>
+              {label ? <em className={`day-label${label.key ? ' key' : ''}`}>{label.text}{label.more > 0 && <sup>+{label.more}</sup>}</em>
+                : <i className="dots">{dots.map((c) => <b key={c} style={{ background: c }} />)}</i>}
+              {list.length > 0 && <small className="day-count">{list.length}</small>}
             </button>
           )
         })}
@@ -107,7 +144,7 @@ export default function Calendar() {
   const [filter, setFilter] = useState('all')
   const [scope, setScope] = useState('all')
   const [view, setView] = useState(() => { try { return localStorage.getItem('drm.calView') || 'list' } catch { return 'list' } })
-  const [selected, setSelected] = useState(null)
+  const [selected, setSelected] = useState(() => iso(new Date()))   // 달력을 열면 오늘 일정이 바로 보이게
   const changeView = (v) => { setView(v); if (v === 'month') track('calendar_month'); try { localStorage.setItem('drm.calView', v) } catch {} }
 
   useEffect(() => {
@@ -118,7 +155,7 @@ export default function Calendar() {
 
   const today = iso(new Date())
   const scoped = useMemo(() => (events || []).filter((e) => scope === 'all' || e.scope === scope), [events, scope])
-  const list = useMemo(() => (filter === 'all' ? scoped : scoped.filter((e) => e.type === filter)), [scoped, filter])
+  const list = useMemo(() => (filter === 'all' ? scoped : filter === 'key' ? scoped.filter(isKey) : scoped.filter((e) => e.type === filter)), [scoped, filter])
   const groups = useMemo(() => {
     const map = new Map()
     for (const e of list) {
@@ -150,6 +187,7 @@ export default function Calendar() {
       </div>
       <div className="chips wrap" style={{ marginBottom: 12 }}>
         <button className={`chip ${filter === 'all' ? 'chip-on' : ''}`} onClick={() => setFilter('all')}>전체 {scoped.length}</button>
+        {scoped.some(isKey) && <button className={`chip chip-key ${filter === 'key' ? 'chip-on' : ''}`} onClick={() => setFilter('key')}>중요 {scoped.filter(isKey).length}</button>}
         {Object.entries(EVENT_TYPES).filter(([k]) => counts[k]).map(([k, t]) => (
           <button key={k} className={`chip ${filter === k ? 'chip-on' : ''}`} onClick={() => setFilter(k)}>{t.label} {counts[k]}</button>
         ))}
@@ -160,15 +198,15 @@ export default function Calendar() {
           {selected && (
             <section className="cal-day today" style={{ marginTop: 14 }}>
               <h3>{fmtDay(selected)}{selected === today && <span className="cal-today">오늘</span>}</h3>
-              {dayEvents.length ? <EventRows events={dayEvents} /> : <div className="card muted-box">이 날은 등록된 일정이 없습니다</div>}
+              {dayEvents.length ? <EventRows events={keyFirst(dayEvents)} /> : <div className="card muted-box">이 날은 등록된 일정이 없습니다</div>}
             </section>
           )}
-          {!selected && <p className="page-desc" style={{ marginTop: 10 }}>날짜를 누르면 그날의 일정이 나옵니다. 점 색은 일정 종류입니다.</p>}
+          {!selected && <p className="page-desc" style={{ marginTop: 10 }}>날짜를 누르면 그날의 일정이 나옵니다. 빨간 글자는 중요 일정, 오른쪽 위 숫자는 그날 일정 수입니다.</p>}
         </>
       ) : !groups.length ? <div className="card muted-box">앞으로 60일 안에 등록된 일정이 없습니다</div> : groups.map(([date, evs]) => (
         <section key={date} className={`cal-day ${date === today ? 'today' : ''}`}>
           <h3>{fmtDay(date)}{date === today && <span className="cal-today">오늘</span>}</h3>
-          <EventRows events={evs} />
+          <EventRows events={keyFirst(evs)} />
         </section>
       ))}
       <p className="page-desc" style={{ marginTop: 10 }}>출처: 미국 연준·BLS·BEA, 한국은행, 산업통상자원부, 한국예탁결제원·한국거래소(한국투자증권 Open API), 금융감독원 DART(국내 실적·IR 공시), Nasdaq(미국 실적). 미국 지표는 미국 날짜 기준이며 한국 시각으로는 밤~새벽입니다. 일정은 각 기관 사정으로 바뀔 수 있습니다.</p>

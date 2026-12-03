@@ -247,6 +247,32 @@ function Sectors({ sectors }) {
   )
 }
 
+// 시장 폭: 오늘 오른·보합·내린 종목 수 막대와 ADR (20거래일 동안 오른 종목 수 합 ÷ 내린 종목 수 합 × 100)
+function Breadth({ b }) {
+  const t = b?.today
+  if (!t || !(t.up + t.down + t.flat)) return <div className="card muted-box">오른·내린 종목 수를 불러오지 못했습니다</div>
+  const total = t.up + t.down + t.flat
+  const pct = (n) => `${(n / total) * 100}%`
+  return (
+    <div className="card mkt-breadth">
+      <div className="mkt-breadth-nums">
+        <span className="up">오름 <b>{t.up.toLocaleString('ko-KR')}</b>{t.up_limit > 0 && <small>상한가 {t.up_limit}</small>}</span>
+        <span className="flat">보합 <b>{t.flat.toLocaleString('ko-KR')}</b></span>
+        <span className="down">내림 <b>{t.down.toLocaleString('ko-KR')}</b>{t.down_limit > 0 && <small>하한가 {t.down_limit}</small>}</span>
+      </div>
+      <div className="mkt-breadth-bar" role="img" aria-label={`오름 ${t.up}, 보합 ${t.flat}, 내림 ${t.down}`}>
+        <i className="up" style={{ width: pct(t.up) }} /><i className="flat" style={{ width: pct(t.flat) }} /><i className="down" style={{ width: pct(t.down) }} />
+      </div>
+      <div className="mkt-breadth-adr">
+        <span>ADR (20거래일)</span>
+        {b.adr != null ? <b className={b.adr >= 100 ? 'up' : 'down'}>{b.adr.toFixed(1)}</b>
+          : <small className="muted">자료를 모으는 중 ({b.days}/20일)</small>}
+      </div>
+      <p className="mkt-breadth-note muted">ADR은 최근 20거래일 동안 오른 종목 수를 내린 종목 수로 나눈 값(×100)입니다. 100보다 크면 오른 종목이 더 많았다는 뜻입니다.</p>
+    </div>
+  )
+}
+
 function Overview() {
   const { data, failed } = useOverview(true)
   const [mkt, setMkt] = useState('kospi')
@@ -269,6 +295,9 @@ function Overview() {
       <Section title={`투자자별 매매동향 (${mkt === 'kospi' ? '코스피' : '코스닥'})`}>
         <FlowHeadline />
         {!data && !failed ? <Skeleton rows={3} /> : <InvestorFlow flow={data?.investors?.[mkt]} />}
+      </Section>
+      <Section title={`오른 종목·내린 종목 (${mkt === 'kospi' ? '코스피' : '코스닥'})`}>
+        {!data && !failed ? <Skeleton rows={2} /> : <Breadth b={data?.breadth?.[mkt]} />}
       </Section>
       <Section title={`업종별 등락 (${mkt === 'kospi' ? '코스피' : '코스닥'})`}>
         {!data && !failed ? <Skeleton rows={6} /> : <Sectors sectors={data?.sectors_by_market?.[mkt] || (mkt === 'kospi' ? data?.sectors : null)} />}
