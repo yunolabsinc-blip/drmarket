@@ -402,11 +402,81 @@ async def fetch_market_indices() -> list[dict]:
             rate = round(float(o.get("bstp_nmix_prdy_ctrt", 0)), 2)
             results.append({"name": name, "value": cur, "change": chg, "changeRate": rate, "flag": flag, "source": "live",
                             # 시장 전체 당일 거래대금 (백만원 → 원)
-                            "trading_value": int(float(o.get("acml_tr_pbmn", 0) or 0)) * 1_000_000})
+                            "trading_value": int(float(o.get("acml_tr_pbmn", 0) or 0)) * 1_000_000,
+                            # 오른·내린·보합 종목 수 (상한가·하한가 포함)
+                            "breadth": {"up": _num(o.get("ascn_issu_cnt"), int), "down": _num(o.get("down_issu_cnt"), int),
+                                        "flat": _num(o.get("stnr_issu_cnt"), int),
+                                        "up_limit": _num(o.get("uplm_issu_cnt"), int), "down_limit": _num(o.get("lslm_issu_cnt"), int)}})
 
     if any(r.get("source") == "live" for r in results):
         _cache_set("indices", results)
     return results
+
+
+# ──────────────────────────────────────────────
+# 시장 폭: 오른 종목 수 / 내린 종목 수, ADR(20거래일 합계 비율)
+# 증권사 자료는 그날 수만 주므로 매일 장중·장 마감 뒤의 수를 공유 저장소에 쌓아 20일치를 만든다
+# ──────────────────────────────────────────────
+_BREADTH_KEY = "drmarket:breadth"
+_breadth_saved = {"at": float("-inf")}
+
+
+async def _load_breadth() -> dict:
+    raw = await _redis("GET", _BREADTH_KEY)
+    try:
+        return json.loads(raw) if raw else {}
+    except Exception:
+        return {}
+
+
+async def record_breadth(indices: list[dict]) -> None:
+    """평일 09:00~20:00에 받은 그날 수를 날짜별로 저장 (5분에 한 번). 휴장일에는 전 거래일 수가 그대로 오므로 같은 수면 저장하지 않음"""
+    now = datetime.utcnow() + timedelta(hours=9)
+    if now.weekday() >= 5 or not (9 <= now.hour < 20) or time.monotonic() - _breadth_saved["at"] < 300:
+        return
+    live = {i["name"]: i["breadth"] for i in indices if i.get("source") == "live" and i.get("breadth", {}).get("up")}
+    if not live:
+        return
+    _breadth_saved["at"] = time.monotonic()
+    today = now.strftime("%Y-%m-%d")
+    store = await _load_breadth()
+    changed = False
+    for name, b in live.items():
+        days = store.setdefault(name, {})
+        prev = [v for d, v in sorted(days.items()) if d < today]
+        row = [b["up"], b["down"], b["flat"]]
+        if prev and prev[-1] == row:
+            continue
+        if days.get(today) != row:
+            days[today] = row
+            changed = True
+        for d in sorted(days)[:-40]:   # 최근 40거래일만
+            days.pop(d, None)
+    if changed:
+        await _redis("SET", _BREADTH_KEY, json.dumps(store, separators=(",", ":")))
+
+
+async def fetch_breadth() -> dict:
+    """시장별 오늘 수와 ADR. ADR = 최근 20거래일 오른 종목 수 합 / 내린 종목 수 합 × 100 (20일이 안 모이면 null)"""
+    try:
+        indices = await fetch_market_indices()
+        await record_breadth(indices)
+        store = await _load_breadth()
+    except Exception as e:   # 시장종합 전체가 실패하지 않게
+        logger.warning("breadth failed: %s", e)
+        return {}
+    out = {}
+    for key, name in (("kospi", "코스피"), ("kosdaq", "코스닥")):
+        today = next((i.get("breadth") for i in indices if i.get("name") == name and i.get("source") == "live"), None)
+        rows = sorted((store.get(name) or {}).items())[-20:]
+        ups, downs = sum(r[1][0] for r in rows), sum(r[1][1] for r in rows)
+        out[key] = {
+            "today": today,
+            "days": len(rows),
+            "adr": round(ups / downs * 100, 1) if len(rows) >= 20 and downs else None,
+            "history": [{"date": d, "up": v[0], "down": v[1]} for d, v in rows],
+        }
+    return out
 
 
 def _mock_index_for(name: str, flag: str) -> dict:

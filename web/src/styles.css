@@ -578,6 +578,16 @@ button.cal-row:hover { background: #fafbfc; }
 .month-grid .dots { display: flex; gap: 3px; height: 5px; }
 .month-grid .dots b { width: 5px; height: 5px; border-radius: 50%; display: block; }
 .month-grid .day.sel .dots b { background: #fff !important; }
+.month-grid .day { position: relative; height: 52px; }
+.month-grid .day-label { font-style: normal; font-size: 10px; font-weight: 700; line-height: 1; padding: 2px 3px; border-radius: 4px; color: var(--text-2); background: #f2f3f5; white-space: nowrap; max-width: 100%; overflow: hidden; letter-spacing: -0.3px; }
+.month-grid .day-label.key { color: #e5323f; background: #fff0f1; }
+.month-grid .day-label sup { font-size: 8px; margin-left: 1px; vertical-align: 2px; }
+.month-grid .day.sel .day-label { background: rgba(255,255,255,.18); color: #fff; }
+.month-grid .day-count { position: absolute; top: 3px; right: 4px; font-size: 9px; font-weight: 600; color: var(--text-3); }
+.month-grid .day.sel .day-count { color: rgba(255,255,255,.7); }
+.cal-row.key { background: #fffafa; }
+.key-badge { font-style: normal; font-size: 10.5px; font-weight: 700; color: #e5323f; background: #fff0f1; border-radius: 5px; padding: 1px 5px; margin-right: 6px; vertical-align: 1px; }
+.chip.chip-key:not(.chip-on) { color: #e5323f; }
 
 .btn.wide { display: block; width: 100%; margin-top: 12px; padding: 14px; font-size: 15px; background: var(--card); color: var(--brand); box-shadow: inset 0 0 0 1.5px var(--brand-soft); }
 .btn.wide:hover { background: var(--brand-soft); }
@@ -718,3 +728,24 @@ html[data-swipe="prev"] main.page { animation: swipe-prev .26s ease-out; }
 .unthemed-row b { font-size: 14px; }
 .unthemed-row em { font-style: normal; font-size: 13px; font-weight: 600; }
 .unthemed-row small { flex-basis: 100%; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 시장 폭 (오른·내린 종목 수, ADR) */
+.mkt-breadth { padding: 14px 16px; }
+.mkt-breadth-nums { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-2); }
+.mkt-breadth-nums span { display: flex; flex-direction: column; gap: 1px; }
+.mkt-breadth-nums span.flat { align-items: center; }
+.mkt-breadth-nums span.down { align-items: flex-end; }
+.mkt-breadth-nums b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mkt-breadth-nums .up b { color: var(--up); }
+.mkt-breadth-nums .down b { color: var(--down); }
+.mkt-breadth-nums small { font-size: 11px; color: var(--text-3); }
+.mkt-breadth-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 10px 0 12px; background: #f2f3f5; }
+.mkt-breadth-bar i { display: block; height: 100%; }
+.mkt-breadth-bar i.up { background: var(--up); }
+.mkt-breadth-bar i.flat { background: #c9cdd2; }
+.mkt-breadth-bar i.down { background: var(--down); }
+.mkt-breadth-adr { display: flex; align-items: baseline; justify-content: space-between; font-size: 13.5px; font-weight: 600; color: var(--text-2); padding-top: 10px; border-top: 1px solid var(--line); }
+.mkt-breadth-adr b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.mkt-breadth-adr b.up { color: var(--up); }
+.mkt-breadth-adr b.down { color: var(--down); }
+.mkt-breadth-note { font-size: 12px; margin: 8px 0 0; line-height: 1.5; }
