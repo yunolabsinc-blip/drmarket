@@ -100,7 +100,7 @@ def _client(verify: bool = True) -> httpx.AsyncClient:
     k = (id(asyncio.get_running_loop()), verify)
     c = _http.get(k)
     if c is None or c.is_closed:
-        c = httpx.AsyncClient(timeout=10, verify=verify,
+        c = httpx.AsyncClient(timeout=httpx.Timeout(10, connect=3), verify=verify,   # 접속이 안 되면 3초 만에 포기
                               limits=httpx.Limits(max_connections=30, max_keepalive_connections=20))
         _http[k] = c
     return c
@@ -108,10 +108,11 @@ def _client(verify: bool = True) -> httpx.AsyncClient:
 
 # 짧은 응답 캐시 (같은 데이터를 여러 클라이언트가 동시에 요청할 때 KIS 호출 절약)
 _resp_cache: dict[str, tuple[float, Any]] = {}
+_DOWN_SEC = 20   # KIS 접속 실패 뒤 이만큼은 호출하지 않고 바로 지난 값/빈 값으로 응답
 # 최근 KIS 오류 (디버그용, /api/token/status 에 노출)
 last_errors: dict[str, str] = {}
 # 부하 감지: 최근 호출 한도 초과 시각, 최근 10초간 호가를 본 종목들
-_load = {"rate_limited_at": float("-inf"), "hits": []}   # 0이면 막 켜진 서버(monotonic이 작음)를 한도 초과 직후로 오인
+_load = {"rate_limited_at": float("-inf"), "hits": [], "down_until": float("-inf")}   # 0이면 막 켜진 서버(monotonic이 작음)를 한도 초과 직후로 오인
 
 
 def _rate_limited() -> bool:
@@ -340,6 +341,9 @@ def _auth_headers(token: str, tr_id: str, extra: dict | None = None) -> dict:
 # REST API 호출 헬퍼
 # ──────────────────────────────────────────────
 async def _get(path: str, params: dict, tr_id: str) -> dict | None:
+    # KIS 서버에 접속이 안 되는 동안은 기다리지 않고 바로 포기 (화면이 10초씩 멈추던 문제)
+    if time.monotonic() < _load["down_until"]:
+        return None
     token = await get_access_token()
     if not token:
         return None
@@ -353,7 +357,9 @@ async def _get(path: str, params: dict, tr_id: str) -> dict | None:
             )
             data = resp.json()
         except Exception as e:
-            logger.error("[KIS] GET %s 실패: %s", path, e)
+            logger.error("[KIS] GET %s 실패: %s %s", path, type(e).__name__, e)
+            if isinstance(e, (httpx.ConnectTimeout, httpx.ConnectError)):
+                _load["down_until"] = time.monotonic() + _DOWN_SEC
             status = locals().get("resp").status_code if locals().get("resp") is not None else "-"
             last_errors[tr_id] = f"HTTP {status} {type(e).__name__}: {str(e)[:120]}"
             return None
