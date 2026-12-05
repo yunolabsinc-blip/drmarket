@@ -166,9 +166,17 @@ function withTodayValue(candles, value) {
 
 // 오늘 줄은 위 현재가와 같은 기준(전일 종가 prevClose) 으로 등락을 계산
 // 코인 거래량: 0.5 BTC처럼 소수
-const fmtCoinVolume = (unit) => (n) => (n ? `${n.toLocaleString('ko-KR', { maximumFractionDigits: n >= 100 ? 0 : 2 })} ${unit}` : '-')
+// 단위(BTC)는 머리글에만 적어 폰 폭에서 칸이 넘치지 않게
+const fmtCoinVolume = (n) => (n ? n.toLocaleString('ko-KR', { maximumFractionDigits: n >= 100 ? 0 : 2 }) : '-')
 
-function DailyPrices({ candles, prevClose, volume = fmtVolume }) {
+// 날짜는 월.일만, 해가 바뀌는 줄(과 올해가 아닌 첫 줄)에만 연도를 붙임
+const dailyDate = (t, prevT) => {
+  const md = `${t.slice(5, 7)}.${t.slice(8, 10)}`
+  const showYear = prevT ? prevT.slice(0, 4) !== t.slice(0, 4) : t.slice(0, 4) !== kstToday().slice(0, 4)
+  return showYear ? `${t.slice(2, 4)}.${md}` : md
+}
+
+function DailyPrices({ candles, prevClose, volume = fmtVolume, unit }) {
   const [count, setCount] = useState(30)
   if (candles === null) return <div className="skeleton chart-skel" />
   if (!candles.length) return <p className="muted daily-empty">일별 시세를 불러오지 못했습니다</p>
@@ -180,16 +188,18 @@ function DailyPrices({ candles, prevClose, volume = fmtVolume }) {
   }
   return (
     <>
-      <div className="daily-row daily-head"><span>일자</span><span>종가</span><span>전일 대비</span><span>등락률</span><span>거래량<br />거래대금</span></div>
-      {rows.map((r) => (
+    <div className="daily-grid">
+      <div className="daily-row daily-head"><span>일자</span><span>종가</span><span>전일 대비</span><span>등락률</span><span>{unit ? `거래량(${unit})` : '거래량'}<br />거래대금</span></div>
+      {rows.map((r, i) => (
         <div key={r.t} className="daily-row">
-          <span>{r.t.slice(2).replace(/-/g, '.')}</span>
+          <span>{dailyDate(r.t, rows[i - 1]?.t)}</span>
           <b className={tone(r.diff)}>{fmtPrice(r.c)}</b>
           <span className={tone(r.diff)}>{r.diff == null ? '-' : fmtChange(r.diff)}</span>
           <span className={tone(r.diff)}>{r.rate == null ? '-' : fmtRate(r.rate)}</span>
           <span className="muted">{volume(r.v)}<br />{fmtWonShort(r.a)}</span>
         </div>
       ))}
+    </div>
       {count < candles.length && <button className="more daily-more" onClick={() => setCount((n) => n + 30)}>더 보기</button>}
     </>
   )
@@ -569,7 +579,7 @@ export function IndexPage({ code }) {
         )}
         {crypto && view === 'daily' ? (
           <div className="card daily">
-            <DailyPrices candles={daily && withWorldPrice(daily, world, 'D')} volume={fmtCoinVolume(code.split('-')[1] || '')} />
+            <DailyPrices candles={daily && withWorldPrice(daily, world, 'D')} volume={fmtCoinVolume} unit={code.split('-')[1] || ''} />
           </div>
         ) : (
         <div className="card chart-card">

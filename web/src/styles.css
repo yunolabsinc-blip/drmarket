@@ -471,10 +471,13 @@ button.cal-row:hover { background: #fafbfc; }
 .ev-meeting { background: #eef5ff; color: var(--down); }
 .ev-capdec, .ev-merger { background: #f5f3ff; color: #7c3aed; }
 .daily { padding: 6px 0; }
-.daily-row { display: grid; grid-template-columns: max-content repeat(4, minmax(max-content, 1fr)); gap: 8px; padding: 9px 14px; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.daily-grid { display: grid; grid-template-columns: max-content repeat(4, minmax(max-content, auto)); justify-content: space-between; column-gap: 8px; padding: 0 14px; }
+/* 줄마다 칸 너비가 따로 정해지던 것을 표 전체 기준(subgrid)으로: 모든 줄의 칸이 같은 자리 */
+.daily-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; padding: 9px 0; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .daily-row > :first-child { text-align: left; color: var(--text-2); }
 .daily-row b { font-weight: 700; }
 .daily-head { font-size: 12px; color: var(--text-3); border-bottom: 1px solid var(--line); padding-top: 6px; }
+@media (max-width: 400px) { .daily-grid { column-gap: 6px; padding: 0 10px; } .daily-row { font-size: 12px; } .daily-head { font-size: 11px; } }
 /* 투자자별 매매동향 */
 .investors { padding: 4px 0 2px; }
 .inv-bar { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 12px 10px; }
