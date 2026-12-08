@@ -65,7 +65,7 @@ def _adr_score(adr: float | None) -> float | None:
 
 
 async def _market(code: str, breadth: dict | None) -> dict | None:
-    candles = await kis.fetch_daily_chart(code, "D", is_index=True, pages=4)
+    candles = await kis.fetch_daily_chart(code, "D", is_index=True, pages=8)   # 70일 × 8 ≈ 380거래일
     if len(candles) < 125 + _MIN_HIST:
         return None
     closes = [c["c"] for c in candles]

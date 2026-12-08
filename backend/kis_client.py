@@ -980,6 +980,8 @@ async def fetch_daily_chart(code: str, period: str = "D", is_index: bool = False
     """일(D)/주(W)/월(M)/년(Y)봉. 여러 구간을 동시에 받아 이어 붙인다 (일봉 약 300개, 주봉 약 6년, 월봉 약 16년)"""
     period = period if period in _CHART_SPAN else "D"
     span_days, default_pages = _CHART_SPAN[period]
+    if is_index and period != "Y":   # 지수는 한 번에 50봉까지만 줘서 구간을 반으로 (안 그러면 몇 달씩 비었음)
+        span_days, default_pages = span_days // 2, default_pages * 2
     pages = pages or default_pages
     key = f"chart2:{'U' if is_index else KIS_MARKET}:{code}:{period}:{pages}"
     cached = _cache_get(key, 60)
