@@ -16,6 +16,10 @@ SOURCES = [
 URL = "https://new.real.download.dws.co.kr/common/master/{}_code.mst.zip"
 OUT = os.path.join(os.path.dirname(__file__), "..", "public", "stocks.json")
 
+# 주식처럼 사고파는 것 전부: 주권, 해외기업 예탁증서(코오롱티슈진 등), 외국 주권, 리츠, 인프라·부동산 투자회사
+# (ETF·ETN·워런트·수익증권은 제외)
+GROUPS = {"ST", "DR", "FS", "RT", "IF", "MF"}
+
 
 def parse(raw: bytes, tail: int, market: str):
     for line in raw.split(b"\n"):
@@ -26,7 +30,7 @@ def parse(raw: bytes, tail: int, market: str):
         code = head[0:9].decode("cp949", "ignore").strip()
         name = head[21:].decode("cp949", "ignore").strip()
         group = rest[1:3].decode("cp949", "ignore")   # ST=주권, EF=ETF, EN=ETN ...
-        if group == "ST" and len(code) == 6 and code.isalnum():   # 2024년부터 새 상장주는 영문 섞인 코드(예: 0126Z0)
+        if group in GROUPS and len(code) == 6 and code.isalnum():   # 2024년부터 새 상장주는 영문 섞인 코드(예: 0126Z0)
             yield [code, name, market]
 
 
