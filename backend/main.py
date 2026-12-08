@@ -30,6 +30,7 @@ import ranking
 import stock_master
 import world
 import stats
+import sentiment
 
 # ──────────────────────────────────────────────
 # 로깅
@@ -685,8 +686,7 @@ async def post_feedback(body: FeedbackIn, request: Request):
     return {"ok": True}
 
 
-@app.get("/api/admin/stats", include_in_schema=False)
-async def admin_stats(request: Request, days: int = 14, x_admin_key: str = Header("")):
+async def _check_admin(request: Request, x_admin_key: str):
     """관리자 비밀번호(숫자 6자리). 대입 공격을 막기 위해 같은 곳에서 5번 틀리면 15분,
     전체 실패가 1시간에 50번을 넘으면 그 시간 동안 관리자 로그인을 막는다."""
     ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "")
@@ -700,7 +700,19 @@ async def admin_stats(request: Request, days: int = 14, x_admin_key: str = Heade
         raise HTTPException(401, f"비밀번호가 올바르지 않습니다. ({left}번 더 틀리면 15분간 잠깁니다)" if left > 0
                             else "비밀번호를 여러 번 틀려 15분간 잠겼습니다.")
     await stats.admin_ok(ip)
+
+
+@app.get("/api/admin/stats", include_in_schema=False)
+async def admin_stats(request: Request, days: int = 14, x_admin_key: str = Header("")):
+    await _check_admin(request, x_admin_key)
     return await stats.summary(days)
+
+
+@app.get("/api/admin/sentiment", include_in_schema=False)
+async def admin_sentiment(request: Request, x_admin_key: str = Header("")):
+    """시장 심리 지수 시험판 (관리자만) — 공개 전 값이 그럴듯한지 확인용"""
+    await _check_admin(request, x_admin_key)
+    return JSONResponse(await sentiment.compute(), headers={"Cache-Control": "no-store"})
 
 
 # ──────────────────────────────────────────────

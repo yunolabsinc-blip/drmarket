@@ -12,6 +12,61 @@ const EVENT_NAMES = {
   fav_add: '관심종목 추가', memo_save: '메모 저장', calendar_month: '달력 보기', install: '홈 화면 추가', feedback: '의견 보내기',
 }
 const KEY = 'drm.adminKey'
+const ZONES = [[25, '극도의 공포'], [45, '공포'], [55, '중립'], [75, '탐욕'], [100, '극도의 탐욕']]
+const tone = (s) => (s == null ? '' : s < 45 ? 'down' : s > 55 ? 'up' : '')
+
+// 시장 심리 지수 시험판: 0(극도의 공포) ~ 100(극도의 탐욕). 공개 전 관리자만 봄
+function Sentiment({ adminKey }) {
+  const [d, setD] = useState(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    fetch(`${API_BASE}/api/admin/sentiment`, { headers: { 'X-Admin-Key': adminKey } })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('불러오지 못했습니다'))))
+      .then(setD).catch((e) => setErr(e.message))
+  }, [adminKey])
+  return (
+    <>
+      <h2 className="admin-h">시장 심리 지수 (시험판 · 비공개)</h2>
+      {!d ? <p className="muted">{err || '계산하는 중…'}</p> : (
+        <div className="card senti">
+          <div className="senti-total">
+            <span>종합</span>
+            <b className={tone(d.score)}>{d.score ?? '-'}</b>
+            <em>{d.label}</em>
+          </div>
+          <div className="senti-bar">
+            {ZONES.map(([to, name], i) => <i key={name} style={{ flex: to - (ZONES[i - 1]?.[0] ?? 0) }} title={name} />)}
+            {d.score != null && <s style={{ left: `${d.score}%` }} />}
+          </div>
+          <div className="senti-scale"><span>극도의 공포</span><span>중립</span><span>극도의 탐욕</span></div>
+          {Object.entries(d.markets).map(([k, m]) => m && (
+            <div key={k} className="senti-mkt">
+              <div className="senti-mkt-head"><b>{m.name}</b><span className={tone(m.score)}>{m.score ?? '-'} · {m.label}</span><small>{m.date} 종가 기준</small></div>
+              <table className="admin-table">
+                <tbody>{m.parts.map((p) => (
+                  <tr key={p.key}><td>{p.name}</td><td>{p.value ?? '-'}</td><td className={tone(p.score)}>{p.score ?? (p.pending || '-')}</td></tr>
+                ))}</tbody>
+              </table>
+              <Spark rows={m.history} />
+            </div>
+          ))}
+          <p className="senti-note muted">추세·변동성은 지난 1년 동안의 자기 값과 비교한 백분위(0~100)입니다. 변동성은 클수록 낮은 점수입니다. ADR은 20거래일이 모이면 자동으로 들어가며, 70 이하 0점·130 이상 100점입니다. 아래 선은 최근 60거래일 추이(추세·변동성만)입니다.</p>
+        </div>
+      )}
+    </>
+  )
+}
+
+function Spark({ rows }) {
+  const pts = rows.map((r, i) => r.score == null ? null : `${(i / Math.max(1, rows.length - 1)) * 100},${100 - r.score}`).filter(Boolean)
+  if (pts.length < 2) return null
+  return (
+    <svg className="senti-spark" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <line x1="0" x2="100" y1="50" y2="50" />
+      <polyline points={pts.join(' ')} />
+    </svg>
+  )
+}
 
 export default function Admin() {
   const [key, setKey] = useState(() => { try { return localStorage.getItem(KEY) || '' } catch { return '' } })
@@ -69,6 +124,8 @@ export default function Admin() {
               <div className="card"><span>화면 조회</span><b>{data.daily?.reduce((s, d) => s + d.views, 0).toLocaleString()}</b></div>
               <div className="card"><span>총 이용 시간</span><b>{Math.round((data.daily?.reduce((s, d) => s + d.minutes, 0) || 0) / 60 * 10) / 10}시간</b></div>
             </div>
+
+            <Sentiment adminKey={key} />
 
             <h2 className="admin-h">날짜별</h2>
             <div className="card"><table className="admin-table">
